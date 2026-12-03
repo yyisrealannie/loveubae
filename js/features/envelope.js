@@ -167,6 +167,8 @@ window.maybeTriggerProactiveEnvelope = function(sourcePool) {
     let weekState = { weekStart: weekStart, count: 0, lastAt: 0 };
     try {
         const savedState = JSON.parse(localStorage.getItem(stateKey) || 'null');
+        // 跨周仍保留最后投递时间，周一清零不能绕过日上限或冷却。
+        weekState.lastAt = Math.max(0, Number(savedState?.lastAt) || 0);
         if (savedState && Number(savedState.weekStart) === weekStart) {
             weekState = {
                 weekStart: weekStart,
@@ -175,7 +177,11 @@ window.maybeTriggerProactiveEnvelope = function(sourcePool) {
             };
         }
     } catch (e) {}
+    const sentToday = (weekState.lastAt > 0 && new Date(weekState.lastAt).toDateString() === today.toDateString()) ||
+        envelopeData.inbox.some(letter => letter.proactive &&
+            new Date(letter.receivedTime).toDateString() === today.toDateString());
     if (weekState.count >= PROACTIVE_ENVELOPE_WEEKLY_LIMIT ||
+        sentToday ||
         now - weekState.lastAt < cooldownMs ||
         Math.random() >= PROACTIVE_ENVELOPE_CHANCE) return false;
 

@@ -472,6 +472,7 @@
       const postMedia = node('div', 'moments-post-media-wrap');
       card.append(person, node('time', 'moments-meta', formatMomentTime(post.created_at)), node('div', 'moments-body', post.body), postMedia);
       appendImage(postMedia, post.media_id, 'moments-post-media');
+      if (own && post.partner_liked) card.append(node('div', 'moments-meta', '♥ ' + (config?.partner_name || '他') + '赞了你'));
       const actions = row(button(post.liked ? '♥ 已喜欢' : '♡ 喜欢', async () => {
         try { await checked(db.from('milk_moments_posts').update({ liked: !post.liked }).eq('id', post.id)); post.liked = !post.liked; renderShell(); } catch (e) { alertError(e); }
       }), button('删除动态', async () => {

@@ -80,12 +80,14 @@
     function mergeTransfers(transfers) {
         if (!Array.isArray(messages) || typeof renderMessages !== 'function') return;
         let changed = false;
+        let incoming = null;
         for (const t of transfers || []) {
             const messageId = `wallet-${t.id}`;
             const existing = messages.find(m => m.id === messageId);
             if (existing) {
                 if (JSON.stringify(existing.walletTransfer) !== JSON.stringify(t)) { existing.walletTransfer = t; changed = true; }
             } else {
+                if (t.sender === 'partner' && t.kind === 'redpacket' && (!incoming || new Date(t.created_at) > new Date(incoming.created_at))) incoming = t;
                 messages.push({ id: messageId, type:'wallet-transfer', sender:t.sender==='self'?'user':'partner',
                     text:'', timestamp:new Date(t.created_at), walletTransfer:t, status:'read' });
                 changed = true;
@@ -99,7 +101,32 @@
             renderMessages(!nearBottom);
             if (chat && !nearBottom) requestAnimationFrame(() => { chat.scrollTop = oldTop; });
             if (typeof throttledSaveData === 'function') throttledSaveData();
+            if (incoming) requestAnimationFrame(() => showPacketJump(`wallet-${incoming.id}`));
         }
+    }
+    function showPacketJump(messageId) {
+        const chat = byId('chat-container');
+        if (!chat) return;
+        const target = Array.from(chat.querySelectorAll('[data-id]')).find(el => el.dataset.id === messageId);
+        const rect = target?.getBoundingClientRect(), bounds = chat.getBoundingClientRect();
+        if (rect && rect.top >= bounds.top && rect.bottom <= bounds.bottom) return;
+        let hint = byId('wallet-packet-jump');
+        if (!hint) {
+            hint = document.createElement('button'); hint.id = 'wallet-packet-jump'; hint.type = 'button';
+            hint.style.cssText = 'position:fixed;bottom:160px;left:50%;transform:translateX(-50%);z-index:2000;border:1px solid var(--border-color);border-radius:20px;padding:12px 18px;background:var(--secondary-bg);color:var(--text-primary);box-shadow:0 3px 14px #0002;';
+            document.body.appendChild(hint);
+        }
+        hint.textContent = '🧧 他发了红包 · 点击查看';
+        hint.onclick = () => {
+            const index = messages.findIndex(m => m.id === messageId);
+            if (index < 0) { hint.remove(); return; }
+            displayedMessageCount = Math.max(displayedMessageCount, messages.length - index);
+            renderMessages(true);
+            requestAnimationFrame(() => {
+                window.scrollToMessage(messageId);
+                hint.remove();
+            });
+        };
     }
     async function refresh() {
         if (updating) return;

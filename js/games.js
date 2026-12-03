@@ -1754,6 +1754,20 @@ function initComboMenu() {
         var pName = (typeof settings !== 'undefined' && settings.partnerName) ? settings.partnerName : '对方';
         var mName = (typeof settings !== 'undefined' && settings.myName)      ? settings.myName      : '我';
         var WORDCLOUD_SAMPLE_LIMIT = 12000;
+        var cardNormalize = window.normalizeReplyCardText || (value => String(value || '').trim());
+        var cardCounts = new Map(Array.from(new Set((typeof customReplies !== 'undefined' ? customReplies : []).map(cardNormalize).filter(Boolean))).map(text => [text, 0]));
+        for (var ci = 0; ci < messages.length; ci++) {
+            var cm = messages[ci];
+            if (cm.sender === 'partner' && (!cm.type || cm.type === 'normal')) {
+                var ct = cardNormalize(cm.text);
+                if (cardCounts.has(ct)) cardCounts.set(ct, cardCounts.get(ct) + 1);
+            }
+            if (ci % 600 === 0) {
+                await nextFrame();
+                if (renderVersion !== wordCloudRenderVersion || !container.isConnected) return;
+            }
+        }
+        var lowCards = Array.from(cardCounts, ([word, count]) => ({word, count})).sort((a,b) => a.count-b.count || a.word.localeCompare(b.word, 'zh-CN')).slice(0,10);
         readBlacklist();
         var lastMsg = messages[messages.length - 1] || {};
         var cacheKey = [
@@ -1887,7 +1901,21 @@ function initComboMenu() {
             if (typeof showNotification === 'function') showNotification('已从词云统计移除：' + word, 'success');
         }
 
+        async function deleteLowCards(items) {
+            if (!items.length || !confirm('从字卡库删除这 ' + items.length + ' 张字卡？聊天记录保留。\n\n' + items.map(item => item.word).join('\n'))) return;
+            var targets = new Set(items.map(item => item.word));
+            customReplies = customReplies.filter(text => !targets.has(cardNormalize(text)));
+            (window.customReplyGroups || []).forEach(group => { group.items = (group.items || []).filter(text => !targets.has(cardNormalize(text))); });
+            var disabled = _getDisabledItemsSet();
+            targets.forEach(text => disabled.add(text));
+            _saveDisabledItemsSet(disabled);
+            throttledSaveData();
+            container.innerHTML = '';
+            await window.renderWordCloud();
+        }
+
         function renderLow(words, variants) {
+            words = lowCards;
             var el = container.querySelector('.wc-low-list');
             if (!el) return;
             el.replaceChildren();
@@ -1895,16 +1923,20 @@ function initComboMenu() {
                 var empty = document.createElement('div');
                 empty.className = 'wc-rank-empty'; empty.textContent = '暂无数据'; el.appendChild(empty); return;
             }
+            var removeAll = document.createElement('button');
+            removeAll.type = 'button'; removeAll.className = 'wc-low-remove'; removeAll.textContent = '一键删除这 ' + words.length + ' 张字卡';
+            removeAll.onclick = () => deleteLowCards(words).catch(console.warn);
+            el.appendChild(removeAll);
             words.forEach(function(item, index) {
                 var row = document.createElement('div'); row.className = 'wc-low-item';
                 var num = document.createElement('span'); num.className = 'wc-low-num'; num.textContent = String(index + 1).padStart(2, '0');
                 var word = document.createElement('span'); word.className = 'wc-low-word'; word.textContent = item.word;
                 var count = document.createElement('span'); count.className = 'wc-low-count'; count.textContent = item.count + ' 次';
                 var remove = document.createElement('button'); remove.type = 'button'; remove.className = 'wc-low-remove';
-                remove.textContent = '移除'; remove.setAttribute('aria-label', '从词云移除 ' + item.word);
-                remove.addEventListener('click', function() { removeFromStats(item.word); });
+                remove.textContent = '删除字卡'; remove.setAttribute('aria-label', '删除字卡 ' + item.word);
+                remove.addEventListener('click', function() { deleteLowCards([item]).catch(console.warn); });
                 row.append(num, word, count, remove);
-                var details = variantBreakdown(item.word, variants);
+                var details = '';
                 if (details) {
                     var detail = document.createElement('small'); detail.className = 'wc-low-variant'; detail.textContent = details;
                     row.appendChild(detail);
@@ -1964,8 +1996,8 @@ function initComboMenu() {
                 +   '<div class="wc-rank-list"></div>'
                 + '</div>'
                 + '<div class="wc-rank-section wc-low-section">'
-                +   '<div class="wc-rank-title"><i class="fas fa-arrow-down"></i> 使用最少 10 个</div>'
-                +   '<div class="wc-low-note">相近亲密表达会合并，否定表达单独统计。次数为样本中的真实出现次数；移除不会删除聊天记录。</div>'
+                +   '<div class="wc-rank-title"><i class="fas fa-arrow-down"></i> 使用最少的 10 张字卡</div>'
+                +   '<div class="wc-low-note">按完整字卡原文统计他在当前设备已加载记录中的发送次数，含 0 次。未加载的云端旧记录不计入。删除字卡会保留聊天记录。</div>'
                 +   '<div class="wc-low-list"></div>'
                 + '</div>';
 
