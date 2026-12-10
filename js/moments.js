@@ -524,6 +524,8 @@
   }
   function renderGallery(root) {
     const upload = node('input'); upload.type = 'file'; upload.accept = 'image/*'; upload.multiple = true;
+    upload.className = 'moments-photo-input';
+    upload.setAttribute('aria-label', '选择手机相册照片，可多选');
     const type = field('select'); type.append(new Option('照片', 'photo'));
     const allow = node('input'); allow.type = 'checkbox'; allow.checked = true;
     // 发帖相册只管理照片。所有表情（包括旧图库表情）都作为隐藏评论附件保留，
@@ -536,6 +538,17 @@
     const uploadAlbum = field('input', '相册分类，如：旅行');
     uploadAlbum.value = '未分类'; uploadAlbum.maxLength = 40;
     uploadAlbum.setAttribute('list', albumListId);
+    uploadAlbum.setAttribute('aria-label', '手动输入相册分类');
+    const existingAlbum = field('select');
+    existingAlbum.setAttribute('aria-label', '选择已有相册');
+    existingAlbum.append(new Option('选择已有相册', ''));
+    albums.forEach(value => existingAlbum.append(new Option(value, value)));
+    existingAlbum.addEventListener('change', () => {
+      if (existingAlbum.value) uploadAlbum.value = existingAlbum.value;
+    });
+    uploadAlbum.addEventListener('input', () => {
+      existingAlbum.value = albums.includes(uploadAlbum.value) ? uploadAlbum.value : '';
+    });
     const uploadButton = button('批量上传', async () => {
       const files = Array.from(upload.files || []);
       if (!files.length) return alertError('请先选择图片');
@@ -579,7 +592,8 @@
         ? ' 自动评论跟随聊天里的“他的表情包”库'
         : ' 默认允许他发动态时使用';
     });
-    uploadBox.append(node('div', 'moments-person', '添加到小相册'), upload, row(type, uploadAlbum), allowLabel, uploadButton, albumList);
+    uploadBox.append(node('div', 'moments-person', '添加到小相册'), upload, row(type, existingAlbum),
+      node('label', 'moments-meta', '相册分类（也可手动输入新名称）'), uploadAlbum, allowLabel, uploadButton, albumList);
     root.append(uploadBox);
 
     const filter = field('select');

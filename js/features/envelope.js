@@ -505,6 +505,7 @@ window.openEnvelopeReplyForm = function() {
     const replyContext = document.getElementById('env-compose-reply-context');
     const replyPreview = document.getElementById('env-compose-reply-preview');
     if (replyContext && replyPreview) {
+        replyContext.open = false;
         replyPreview.textContent = letter.content;
         replyContext.style.display = 'block';
     }

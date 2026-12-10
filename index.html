@@ -23,8 +23,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0"></script>
 
-    <link rel="stylesheet" href="css/styles.css?v=49">
-    <link rel="stylesheet" href="css/envelope.css?v=46">
+    <link rel="stylesheet" href="css/styles.css?v=51">
+    <link rel="stylesheet" href="css/envelope.css?v=51">
     <link rel="stylesheet" href="css/questionnaire.css?v=46">
 
     <style id="css-live-preview-style"></style>
@@ -463,10 +463,10 @@
             </div>
 
             <div id="env-compose-form" style="display:none;">
-                <div id="env-compose-reply-context" class="env-compose-reply-context" style="display:none;">
-                    <div>正在回复他的拼贴信</div>
+                <details id="env-compose-reply-context" class="env-compose-reply-context" style="display:none;">
+                    <summary>正在回复他的拼贴信 · 点此展开原信</summary>
                     <p id="env-compose-reply-preview"></p>
-                </div>
+                </details>
                 <div class="env-compose-paper">
                     <div class="env-compose-heading">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -1161,6 +1161,7 @@
                         </div>
                     </div>
 
+                    <button id="partner-message-pause" type="button" class="modal-btn" aria-pressed="false">⏸ 暂停他发消息</button>
                     <p class="cs-group-label" style="margin-top:4px;">主动发送</p>
                     <div class="cs-card">
                         <div class="setting-pill-row" id="auto-send-toggle">
@@ -2241,11 +2242,11 @@
     <script src="js/utils.js?v=49"></script>
     <script src="js/backup-engine.js"></script>
     <script src="js/state.js"></script>
-    <script src="js/core.js?v=49"></script>
+    <script src="js/core.js?v=51"></script>
 
     <!-- == 功能模块 == -->
     <script src="js/features/mood.js"></script>
-    <script src="js/features/envelope.js?v=50"></script>
+    <script src="js/features/envelope.js?v=51"></script>
     <script src="js/features/reply-library.js?v=39"></script>
     <script src="js/features/theme-editor.js?v=49"></script>
     <script src="js/features/group-chat.js"></script>
@@ -2258,9 +2259,9 @@
     <script src="js/cloud-sync.js?v=40"></script>
     <script src="js/safe-sync.js?v=47"></script>
     <script src="js/questionnaire.js?v=48"></script>
-    <script src="js/moments.js?v=50"></script>
+    <script src="js/moments.js?v=51"></script>
     <script src="js/wallet.js?v=50"></script>
-    <script src="js/sleep-push.js?v=43"></script>
+    <script src="js/sleep-push.js?v=51"></script>
     <script src="js/onboarding.js"></script> 
     <script src="js/listeners.js?v=49"></script>
     <script src="js/app.js"></script>
