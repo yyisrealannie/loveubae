@@ -11126,6 +11126,8 @@
 .moments-post-media-wrap .moments-post-media { width: auto; max-width: min(76%, 340px); max-height: 300px; margin: 0; object-fit: contain; }
 .moments-sticker { max-width: 120px; max-height: 120px; }
 .moments-meta { color: var(--text-secondary); font-size: 12px; }
+.moments-photo-input { display: block; width: 100%; min-height: 56px; font-size: 16px; color: var(--text-primary); box-sizing: border-box; }
+.moments-photo-input::file-selector-button { min-height: 52px; padding: 12px 20px; margin-right: 10px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--primary-bg); color: var(--text-primary); font: inherit; cursor: pointer; }
 .moments-actions { margin: 8px 0 4px; }
 .moments-comments { border-top: 1px solid var(--border-color); margin-top: 10px; padding-top: 3px; }
 .moments-comment { padding: 9px 0; font-size: 14px; }

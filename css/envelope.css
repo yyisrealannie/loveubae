@@ -29,7 +29,16 @@
   font-size: 12px;
   line-height: 1.5;
   letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: auto;
+  max-height: 35vh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.env-compose-reply-context summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  align-content: center;
+  font-size: 13px;
 }
