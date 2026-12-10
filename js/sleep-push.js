@@ -6,6 +6,52 @@
     const DURATION_KEY = 'sleepPushDurationHours';
     let pendingImportPromise = null;
     let pendingImportTimer = null;
+    const PAUSE_KEY = 'partnerMessagesPaused';
+    const PAUSE_PENDING_KEY = 'partnerMessagesPausePending';
+    let pauseEpoch = 0;
+    let pauseBusy = false;
+    const isPaused = () => localStorage.getItem(PAUSE_KEY) === '1';
+    function updatePauseButton() {
+        const button = document.getElementById('partner-message-pause');
+        if (!button) return;
+        button.textContent = localStorage.getItem(PAUSE_PENDING_KEY) === '1'
+            ? '重试同步' + (isPaused() ? '暂停' : '恢复')
+            : isPaused() ? '▶ 恢复他发消息' : '⏸ 暂停他发消息';
+        button.setAttribute('aria-pressed', String(isPaused()));
+        button.disabled = pauseBusy;
+    }
+    async function togglePause() {
+        if (pauseBusy) return;
+        pauseBusy = true;
+        const paused = localStorage.getItem(PAUSE_PENDING_KEY) === '1' ? isPaused() : !isPaused();
+        localStorage.setItem(PAUSE_KEY, paused ? '1' : '0');
+        localStorage.setItem(PAUSE_PENDING_KEY, '1');
+        pauseEpoch++;
+        updatePauseButton();
+        if (typeof manageAutoSendTimer === 'function') manageAutoSendTimer();
+        if (paused) {
+            clearTimeout(window._pendingReplyTimer);
+            const typing = document.getElementById('typing-indicator-wrapper');
+            if (typing) typing.style.display = 'none';
+        }
+        try {
+            await scheduleProfileSync();
+            const identity = await cloudIdentity();
+            // 空回复池会让后台跳过生成，同时保留订阅、时长和原有间隔。
+            const result = await identity.client.from('milk_push_subscriptions').update({
+                reply_pool: replyPool(),
+                next_push_at: new Date(Date.now() + intervalMinutes() * 60000).toISOString(),
+                updated_at: new Date().toISOString()
+            }).eq('user_id', identity.user.id);
+            if (result.error) throw result.error;
+            localStorage.removeItem(PAUSE_PENDING_KEY);
+            if (typeof showNotification === 'function') showNotification(paused ? '已暂停他发消息' : '已恢复，按原来的间隔发消息', 'success');
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification(paused
+                ? '本机已暂停；后台暂停尚未确认，请联网后重试'
+                : '本机已恢复；后台恢复失败，请联网后重试', 'warning', 6000);
+        } finally { pauseBusy = false; updatePauseButton(); }
+    }
 
     function isStandalone() {
         return window.navigator.standalone === true
@@ -159,6 +205,7 @@
     }
 
     function replyPool() {
+        if (isPaused()) return [];
         return Array.from(new Set(window.getEnabledReplyPool()))
             .slice(0, 300)
             .map(item => item.slice(0, 280));
@@ -208,6 +255,7 @@
 
     async function enable() {
         try {
+            if (isPaused()) throw new Error('消息已暂停，请先恢复他发消息');
             if (isIOS() && !isStandalone()) throw new Error('请先用 Safari 把网站添加到主屏幕，并从桌面图标打开');
             if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
                 throw new Error('当前浏览器无法创建系统推送，请更新系统或改用 Safari');
@@ -403,8 +451,10 @@
         }, Math.max(0, Number(delay) || 0));
     }
 
-    window.SleepPush = { enable, disable, test, setDuration, setPushInterval, refreshStatus, syncProfile, scheduleProfileSync, importPendingMessages };
+    window.SleepPush = { enable, disable, test, setDuration, setPushInterval, refreshStatus, syncProfile, scheduleProfileSync, importPendingMessages, isPaused, togglePause, pauseEpoch: () => pauseEpoch };
     document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('partner-message-pause')?.addEventListener('click', togglePause);
+        updatePauseButton();
         refreshStatus();
     });
     window.addEventListener('milk-app-ready', function () {

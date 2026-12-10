@@ -835,6 +835,7 @@ function manageAutoSendTimer() {
         clearInterval(autoSendTimer);
         autoSendTimer = null;
     }
+    if (window.SleepPush?.isPaused()) return;
     // 锁屏推送已由云端按同一频率生成消息。此时若本地计时器也继续运行，
     // App 回到前台时可能同时补发一条，看起来像重复消息。
     const cloudPushIsActive = Number(localStorage.getItem('sleepPushActiveUntil') || 0) > Date.now();
@@ -1696,6 +1697,8 @@ if (!isBatchMode && type === 'normal') {
         })();
 
         window.simulateReply = function() {
+            if (window.SleepPush?.isPaused()) return;
+            const replyPauseEpoch = window.SleepPush?.pauseEpoch();
             function showTypingIndicator() {
                 if (!settings.typingIndicatorEnabled) return;
                 const tiWrapper = document.getElementById('typing-indicator-wrapper');
@@ -1777,6 +1780,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                 delay += settings.replyDelayMin + Math.random() * delayRange;
                 setTimeout(() => {
                     try {
+                    if (window.SleepPush?.isPaused() || replyPauseEpoch !== window.SleepPush?.pauseEpoch()) return;
                     const replyPool = window.getEnabledReplyPool();
                     // 被屏蔽或无效项直接换下一个，尽量保证每次都产出可用回复
                     let replyText = '';
@@ -1839,6 +1843,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                     if (shouldSendSticker) {
                         const randomSticker = enabledStickerPool[Math.floor(Math.random() * enabledStickerPool.length)];
                         setTimeout(() => {
+                            if (window.SleepPush?.isPaused() || replyPauseEpoch !== window.SleepPush?.pauseEpoch()) return;
                             addMessage({
                                 id: Date.now() + i + 2000,
                                 sender: settings.partnerName || '对方',
@@ -1859,6 +1864,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
 
                     if (separateEmoji) {
                         setTimeout(() => {
+                            if (window.SleepPush?.isPaused() || replyPauseEpoch !== window.SleepPush?.pauseEpoch()) return;
                             addMessage({
                                 id: Date.now() + i + 1000,
                                 sender: settings.partnerName || '对方',

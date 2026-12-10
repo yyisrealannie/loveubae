@@ -4,10 +4,10 @@ const LOCAL_ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/styles.css?v=51', './css/envelope.css?v=51', './css/questionnaire.css?v=46',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './js/config.js', './js/utils.js?v=49', './js/backup-engine.js', './js/state.js',
-  './js/core.js?v=49', './js/features/mood.js', './js/features/envelope.js?v=51',
+  './js/core.js?v=51', './js/features/mood.js', './js/features/envelope.js?v=51',
   './js/features/reply-library.js?v=39', './js/features/theme-editor.js?v=49',
   './js/features/group-chat.js', './js/features/call.js', './js/games.js?v=50',
-  './js/features.js', './js/data.js', './js/cloud-sync.js?v=40', './js/safe-sync.js?v=47', './js/questionnaire.js?v=48', './js/moments.js?v=51', './js/wallet.js?v=50', './js/sleep-push.js?v=43', './js/onboarding.js',
+  './js/features.js', './js/data.js', './js/cloud-sync.js?v=40', './js/safe-sync.js?v=47', './js/questionnaire.js?v=48', './js/moments.js?v=51', './js/wallet.js?v=50', './js/sleep-push.js?v=51', './js/onboarding.js',
   './js/listeners.js?v=49', './js/app.js'
 ];
 
