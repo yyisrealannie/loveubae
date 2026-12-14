@@ -1162,6 +1162,16 @@
                     </div>
 
                     <button id="partner-message-pause" type="button" class="modal-btn" aria-pressed="false">⏸ 暂停他发消息</button>
+                    <p class="cs-group-label">睡眠倒计时</p>
+                    <div class="cs-card">
+                        <div class="cs-slider-row">
+                            <label class="cs-slider-label" for="partner-sleep-slider">暂停时长</label>
+                            <input type="range" min="5" max="720" step="5" value="30" class="font-size-slider" id="partner-sleep-slider">
+                            <output class="cs-slider-val" id="partner-sleep-value" for="partner-sleep-slider">30分钟</output>
+                        </div>
+                        <p id="partner-sleep-countdown" style="padding:0 12px;font-variant-numeric:tabular-nums;">未开启睡眠倒计时</p>
+                        <button id="partner-sleep-start" type="button" class="modal-btn">开始暂停</button>
+                    </div>
                     <p class="cs-group-label" style="margin-top:4px;">主动发送</p>
                     <div class="cs-card">
                         <div class="setting-pill-row" id="auto-send-toggle">
@@ -2242,7 +2252,7 @@
     <script src="js/utils.js?v=49"></script>
     <script src="js/backup-engine.js"></script>
     <script src="js/state.js"></script>
-    <script src="js/core.js?v=51"></script>
+    <script src="js/core.js?v=52"></script>
 
     <!-- == 功能模块 == -->
     <script src="js/features/mood.js"></script>
@@ -2261,7 +2271,7 @@
     <script src="js/questionnaire.js?v=48"></script>
     <script src="js/moments.js?v=51"></script>
     <script src="js/wallet.js?v=50"></script>
-    <script src="js/sleep-push.js?v=51"></script>
+    <script src="js/sleep-push.js?v=52"></script>
     <script src="js/onboarding.js"></script> 
     <script src="js/listeners.js?v=49"></script>
     <script src="js/app.js"></script>
