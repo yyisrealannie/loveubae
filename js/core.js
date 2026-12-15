@@ -835,11 +835,7 @@ function manageAutoSendTimer() {
         clearInterval(autoSendTimer);
         autoSendTimer = null;
     }
-    if (window.SleepPush?.isPaused()) {
-        const until = window.SleepPush.pauseUntil?.();
-        if (until > Date.now()) autoSendTimer = setTimeout(manageAutoSendTimer, Math.min(until - Date.now() + 100, 2147483647));
-        return;
-    }
+    if (window.SleepPush?.isPaused()) return;
     // 锁屏推送已由云端按同一频率生成消息。此时若本地计时器也继续运行，
     // App 回到前台时可能同时补发一条，看起来像重复消息。
     const cloudPushIsActive = Number(localStorage.getItem('sleepPushActiveUntil') || 0) > Date.now();

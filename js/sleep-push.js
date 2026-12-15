@@ -8,16 +8,19 @@
     let pendingImportTimer = null;
     const PAUSE_KEY = 'partnerMessagesPaused';
     const PAUSE_PENDING_KEY = 'partnerMessagesPausePending';
-    const PAUSE_UNTIL_KEY = 'partnerMessagesPauseUntil';
+    const STOP_AT_KEY = 'partnerMessagesStopAt';
+    const STOP_PENDING_KEY = 'partnerMessagesStopPending';
     const SLEEP_MINUTES_KEY = 'partnerSleepMinutes';
     let pauseEpoch = 0;
     let pauseBusy = false;
-    function pauseUntil() { return Number(localStorage.getItem(PAUSE_UNTIL_KEY) || 0); }
+    let stopTimer = null;
+    function stopAt() { return Number(localStorage.getItem(STOP_AT_KEY) || 0); }
     function isPaused() {
-        const until = pauseUntil();
-        if (until && until <= Date.now()) {
-            localStorage.removeItem(PAUSE_UNTIL_KEY);
-            localStorage.setItem(PAUSE_KEY, '0');
+        const deadline = stopAt();
+        if (deadline && deadline <= Date.now()) {
+            localStorage.removeItem(STOP_AT_KEY);
+            localStorage.setItem(PAUSE_KEY, '1');
+            pauseEpoch++;
         }
         return localStorage.getItem(PAUSE_KEY) === '1';
     }
@@ -39,18 +42,25 @@
             ? Math.floor(minutes / 60) + '小时' + (minutes % 60 ? minutes % 60 + '分钟' : '')
             : minutes + '分钟';
     }
-    // Keep an absolute deadline: no dependence on iOS running a background timer.
-    function nextMessageAt() {
-        return new Date(Math.max(Date.now(), pauseUntil()) + intervalMinutes() * 60000).toISOString();
+    function armStopTimer() {
+        clearTimeout(stopTimer);
+        const deadline = stopAt();
+        if (deadline > Date.now()) stopTimer = setTimeout(() => {
+            isPaused();
+            if (typeof manageAutoSendTimer === 'function') manageAutoSendTimer();
+            updatePauseButton();
+        }, Math.min(deadline - Date.now() + 50, 2147483647));
     }
     function updatePauseButton() {
         const paused = isPaused();
         const countdown = document.getElementById('partner-sleep-countdown');
-        if (countdown) countdown.textContent = paused && pauseUntil()
-            ? '暂停中 · 剩余 ' + countdownText(pauseUntil() - Date.now())
+        if (countdown) countdown.textContent = stopAt()
+            ? countdownText(stopAt() - Date.now()) + ' 后停止主动消息'
             : paused ? '已暂停，等待手动恢复' : '未开启睡眠倒计时';
         const start = document.getElementById('partner-sleep-start');
-        if (start) { start.disabled = pauseBusy; start.textContent = paused && pauseUntil() ? '重新开始倒计时' : '开始暂停'; }
+        if (start) { start.disabled = pauseBusy || (stopAt() > Date.now() && localStorage.getItem(STOP_PENDING_KEY) !== '1'); start.textContent = localStorage.getItem(STOP_PENDING_KEY) === '1' ? '重试同步倒计时' : '开始倒计时'; }
+        const cancel = document.getElementById('partner-sleep-cancel');
+        if (cancel) { cancel.hidden = !stopAt(); cancel.disabled = pauseBusy; }
         const button = document.getElementById('partner-message-pause');
         if (!button) return;
         button.textContent = localStorage.getItem(PAUSE_PENDING_KEY) === '1'
@@ -61,17 +71,41 @@
     }
     async function togglePause() {
         const pending = localStorage.getItem(PAUSE_PENDING_KEY) === '1';
-        return applyPause(pending ? isPaused() : !isPaused(), pending ? pauseUntil() : 0);
+        return applyPause(pending ? isPaused() : !isPaused());
     }
     async function startSleepCountdown() {
-        return applyPause(true, Date.now() + sleepMinutes() * 60000);
+        if (pauseBusy) return;
+        if (isPaused()) {
+            if (localStorage.getItem(STOP_PENDING_KEY) === '1') return applyPause(true);
+            if (typeof showNotification === 'function') showNotification('请先恢复他发消息，再设置倒计时', 'info');
+            return;
+        }
+        pauseBusy = true;
+        const deadline = localStorage.getItem(STOP_PENDING_KEY) === '1' && stopAt()
+            ? stopAt() : Date.now() + sleepMinutes() * 60000;
+        localStorage.setItem(STOP_AT_KEY, String(deadline));
+        localStorage.setItem(STOP_PENDING_KEY, '1');
+        armStopTimer(); updatePauseButton();
+        try {
+            const identity = await cloudIdentity();
+            const result = await identity.client.from('milk_push_subscriptions')
+                .update({ active_until: new Date(deadline).toISOString(), updated_at: new Date().toISOString() })
+                .eq('user_id', identity.user.id).gt('active_until', new Date(deadline).toISOString());
+            if (result.error) throw result.error;
+            localStorage.removeItem(STOP_PENDING_KEY);
+            if (typeof showNotification === 'function') showNotification('倒计时已开启，到时停止主动消息', 'success');
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification('本机倒计时已设置，后台尚未同步，请联网后重试', 'warning', 6000);
+        } finally { pauseBusy = false; updatePauseButton(); }
     }
-    async function applyPause(paused, until) {
+    async function cancelSleepCountdown() { return applyPause(false); }
+    async function applyPause(paused) {
         if (pauseBusy) return;
         pauseBusy = true;
         localStorage.setItem(PAUSE_KEY, paused ? '1' : '0');
-        if (paused && until) localStorage.setItem(PAUSE_UNTIL_KEY, String(until));
-        else localStorage.removeItem(PAUSE_UNTIL_KEY);
+        localStorage.removeItem(STOP_AT_KEY);
+        localStorage.removeItem(STOP_PENDING_KEY);
+        clearTimeout(stopTimer);
         localStorage.setItem(PAUSE_PENDING_KEY, '1');
         pauseEpoch++;
         updatePauseButton();
@@ -84,16 +118,17 @@
         try {
             await scheduleProfileSync();
             const identity = await cloudIdentity();
-            // 手动暂停置空池；限时暂停保留池并将下一次发送推迟到截止后。
-            const result = await identity.client.from('milk_push_subscriptions').update({
+            const updates = {
                 reply_pool: replyPool(),
-                next_push_at: nextMessageAt(),
+                next_push_at: new Date(Date.now() + intervalMinutes() * 60000).toISOString(),
                 updated_at: new Date().toISOString()
-            }).eq('user_id', identity.user.id);
+            };
+            if (!paused && localExpiry() > Date.now()) updates.active_until = new Date(localExpiry()).toISOString();
+            const result = await identity.client.from('milk_push_subscriptions').update(updates).eq('user_id', identity.user.id);
             if (result.error) throw result.error;
             localStorage.removeItem(PAUSE_PENDING_KEY);
             if (typeof showNotification === 'function') showNotification(paused
-                ? until ? '睡眠倒计时已开启，到时按原间隔恢复' : '已暂停他发消息'
+                ? '已暂停他发消息'
                 : '已恢复，按原来的间隔发消息', 'success');
         } catch (error) {
             if (typeof showNotification === 'function') showNotification(paused
@@ -254,7 +289,7 @@
     }
 
     function replyPool() {
-        if (isPaused() && !pauseUntil()) return [];
+        if (isPaused()) return [];
         return Array.from(new Set(window.getEnabledReplyPool()))
             .slice(0, 300)
             .map(item => item.slice(0, 280));
@@ -329,7 +364,7 @@
                 partner_name: (typeof settings !== 'undefined' && settings.partnerName) || '对方',
                 privacy_mode: localStorage.getItem('notifPrivacyMode') || 'full',
                 reply_pool: replyPool(),
-                active_until: activeUntil.toISOString(),
+                active_until: new Date(stopAt() ? Math.min(activeUntil.getTime(), stopAt()) : activeUntil.getTime()).toISOString(),
                 next_push_at: nextPush.toISOString(),
                 push_interval_minutes: interval,
                 updated_at: new Date().toISOString()
@@ -367,8 +402,11 @@
                 push_interval_minutes: intervalMinutes(),
                 updated_at: new Date().toISOString()
             };
-            if (pauseUntil() > Date.now() || (options && options.reschedule && localExpiry() > Date.now())) {
-                updates.next_push_at = nextMessageAt();
+            if (stopAt() > Date.now() && localExpiry() > Date.now()) {
+                updates.active_until = new Date(Math.min(stopAt(), localExpiry())).toISOString();
+            }
+            if (options && options.reschedule && localExpiry() > Date.now()) {
+                updates.next_push_at = new Date(Date.now() + intervalMinutes() * 60000).toISOString();
             }
             const result = await identity.client.from('milk_push_subscriptions').update(updates)
                 .eq('user_id', identity.user.id).eq('endpoint', subscription.endpoint);
@@ -500,13 +538,15 @@
         }, Math.max(0, Number(delay) || 0));
     }
 
-    window.SleepPush = { enable, disable, test, setDuration, setPushInterval, refreshStatus, syncProfile, scheduleProfileSync, importPendingMessages, isPaused, togglePause, pauseUntil, setSleepMinutes, startSleepCountdown, pauseEpoch: () => pauseEpoch };
+    window.SleepPush = { enable, disable, test, setDuration, setPushInterval, refreshStatus, syncProfile, scheduleProfileSync, importPendingMessages, isPaused, togglePause, stopAt, setSleepMinutes, startSleepCountdown, cancelSleepCountdown, pauseEpoch: () => pauseEpoch };
     document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('partner-message-pause')?.addEventListener('click', togglePause);
         document.getElementById('partner-sleep-start')?.addEventListener('click', startSleepCountdown);
+        document.getElementById('partner-sleep-cancel')?.addEventListener('click', cancelSleepCountdown);
         document.getElementById('partner-sleep-slider')?.addEventListener('input', event => setSleepMinutes(event.target.value));
         setSleepMinutes(sleepMinutes());
         updatePauseButton();
+        armStopTimer();
         setInterval(updatePauseButton, 1000);
         refreshStatus();
     });

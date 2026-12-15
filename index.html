@@ -1165,12 +1165,13 @@
                     <p class="cs-group-label">睡眠倒计时</p>
                     <div class="cs-card">
                         <div class="cs-slider-row">
-                            <label class="cs-slider-label" for="partner-sleep-slider">暂停时长</label>
+                            <label class="cs-slider-label" for="partner-sleep-slider">多久后停止</label>
                             <input type="range" min="5" max="720" step="5" value="30" class="font-size-slider" id="partner-sleep-slider">
                             <output class="cs-slider-val" id="partner-sleep-value" for="partner-sleep-slider">30分钟</output>
                         </div>
                         <p id="partner-sleep-countdown" style="padding:0 12px;font-variant-numeric:tabular-nums;">未开启睡眠倒计时</p>
-                        <button id="partner-sleep-start" type="button" class="modal-btn">开始暂停</button>
+                        <button id="partner-sleep-start" type="button" class="modal-btn">开始倒计时</button>
+                        <button id="partner-sleep-cancel" type="button" class="modal-btn" hidden>取消倒计时</button>
                     </div>
                     <p class="cs-group-label" style="margin-top:4px;">主动发送</p>
                     <div class="cs-card">
