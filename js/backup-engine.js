@@ -61,17 +61,6 @@
         return 'data:' + (mime || 'application/octet-stream') + ';base64,' + uint8ToBase64Chunked(u8);
     }
 
-    function deepCloneJsonSafe(obj) {
-        try {
-            return JSON.parse(JSON.stringify(obj, function (k, v) {
-                if (v instanceof Date) return v.toISOString();
-                return v;
-            }));
-        } catch (e) {
-            return obj;
-        }
-    }
-
     /**
      * 将大树中的 data: 媒体字符串抽离到 store，原处替换为 { __mRef: id }（导入时再展开）
      */
@@ -191,6 +180,8 @@
 
     function shouldSkipKeyGroupChat(key, flags) {
         if (!key) return true;
+        // 设备同步缓存不是聊天内容；恢复后会重新核对云端，不随便携备份迁移。
+        if (/^milkSafe(?:Ack|Cursor):/.test(key)) return true;
         if (key.startsWith('annHeaderBg_')) return true;
         if (key.indexOf('dg_header_bg') !== -1 || key.indexOf('dg_overlay_bg') !== -1) return true;
         var patterns = buildModuleSkipPatterns(flags || {});
@@ -213,7 +204,8 @@
             try {
                 var rawVal = await localforage.getItem(key);
                 if (rawVal === null || rawVal === undefined) continue;
-                lfData[key] = deepCloneJsonSafe(rawVal);
+                // extractMediaTree 会构建新对象，无需先复制整份聊天和大图。
+                lfData[key] = rawVal;
             } catch (e) { console.error('[backup] 读取失败', key, e); throw new Error('备份读取失败：'+key); }
         }
         var lsData = {};
@@ -331,7 +323,13 @@
         return await loadBackupFromArrayBuffer(ab);
     }
 
-    async function exportBackupToFile(flags) {
+    var exportInProgress = null;
+    function exportBackupToFile(flags) {
+        if (exportInProgress) return exportInProgress;
+        exportInProgress = createBackupFile(flags).finally(function () { exportInProgress = null; });
+        return exportInProgress;
+    }
+    async function createBackupFile(flags) {
         if (typeof showNotification === 'function') showNotification('正在打包备份（ZIP：结构与媒体分离）…', 'info', 4000);
         var isMobile = /Mobile|Android|iPhone|iPad/.test(navigator.userAgent);
         var payload = await buildBackupPayload(flags);
@@ -350,7 +348,7 @@
                     var parts = dataUrlToBinary(url);
                     var path = 'media/' + sid;
                     if (parts && parts.bytes && parts.bytes.length) {
-                        zip.file(path, parts.bytes, { binary: true });
+                        zip.file(path, parts.bytes, { binary: true, compression: 'STORE' });
                         mediaIndex[sid] = { path: path, mime: parts.mime };
                     } else {
                         var txtPath = path + '.txt';

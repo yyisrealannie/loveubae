@@ -498,6 +498,37 @@ async function exportChatAndCardsQuick() {
 
 window.exportChatAndCardsQuick = exportChatAndCardsQuick;
 
+let jumpingToOwnMessage = false;
+async function jumpToLastOwnMessage() {
+    if (jumpingToOwnMessage) return;
+    jumpingToOwnMessage = true;
+    const button = document.getElementById('last-own-message-btn');
+    if (button) button.disabled = true;
+    try {
+        let target = null;
+        for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].sender === 'user') { target = messages[i]; break; }
+        }
+        // 新设备可能只载入最近 100 条；按需取自己的最后一句，不下载整段历史。
+        if (!target && window.MilkSafeSync?.loadLastOwnMessage) target = await window.MilkSafeSync.loadLastOwnMessage();
+        if (!target) { showNotification('还没有找到你的发言', 'info'); return; }
+        renderMessages(true, target.id);
+        requestAnimationFrame(() => {
+            const element = [...document.querySelectorAll('[data-msg-id], [data-id]')]
+                .find(el => el.getAttribute('data-msg-id') === String(target.id) || el.getAttribute('data-id') === String(target.id));
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                element.classList.add('msg-highlight');
+                setTimeout(() => element.classList.remove('msg-highlight'), 1800);
+            }
+        });
+    } catch (error) {
+        console.warn('[last-own-message]', error);
+        showNotification('暂时无法定位，联网后再试', 'warning');
+    } finally { jumpingToOwnMessage = false; if (button) button.disabled = false; }
+}
+window.jumpToLastOwnMessage = jumpToLastOwnMessage;
+
 async function importAllData(file) {
     if (!file) return;
     if (file.size > 220 * 1024 * 1024) {

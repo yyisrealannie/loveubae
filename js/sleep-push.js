@@ -30,7 +30,7 @@
             .map(value => String(value).padStart(2, '0')).join(':');
     }
     function sleepMinutes() {
-        return Math.max(5, Math.min(720, Math.round(Number(localStorage.getItem(SLEEP_MINUTES_KEY) || 30) / 5) * 5 || 30));
+        return Math.max(60, Math.min(240, Math.round(Number(localStorage.getItem(SLEEP_MINUTES_KEY) || 60) / 15) * 15 || 60));
     }
     function setSleepMinutes(value) {
         localStorage.setItem(SLEEP_MINUTES_KEY, String(value));

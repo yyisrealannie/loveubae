@@ -25,6 +25,8 @@ function createContext(cloudRows) {
         limit(value) { this.max = value; return this; }
         gte(column, value) { this.filters.push(row => row[column] >= value); return this; }
         lte(column, value) { this.filters.push(row => row[column] <= value); return this; }
+        eq(column, value) { this.filters.push(row => (column === 'message->>sender' ? row.message.sender : row[column]) === value); return this; }
+        in(column, values) { this.filters.push(row => values.includes(row[column])); return this; }
         insert() { return Promise.resolve({ data: [], error: null }); }
         upsert(value) {
             if (!cloudRows.some(row => row.message_key === value.message_key)) {

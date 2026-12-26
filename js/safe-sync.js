@@ -2,7 +2,7 @@
 'use strict';
 const TABLE='milk_safe_messages', PROFILES='milk_safe_profiles', MEDIA='milk-chat-media';
 const RECENT_LIMIT=100, PAGE_SIZE=200, MAX_CATCHUP_PER_RUN=2000;
-let client=null, user=null, busy=null, merging=null, starting=null,
+let client=null, user=null, busy=null, merging=null, starting=null, connecting=null, drainTimer=null,
  lastOk=Number(localStorage.getItem('milkSafeLastOk')||0), lastError='';
 let known=new Set(), queue=new Map(), mergeProgress=0, olderAvailable=true;
 const device=(()=>{let d=localStorage.getItem('milkSafeDevice');if(!d){d=crypto.randomUUID();localStorage.setItem('milkSafeDevice',d)}return d})();
@@ -52,11 +52,16 @@ function removeStableDuplicates(){
  return removed
 }
 function markOk(){lastOk=Date.now();localStorage.setItem('milkSafeLastOk',String(lastOk));status()}
-function statusText(){return (merging?'正在合并云端记录'+(mergeProgress?' '+mergeProgress+' 条':''):queue.size?'正在同步 '+queue.size+' 条':lastOk?'已同步':'已连接')
+function statusText(){return (merging?'正在合并云端记录'+(mergeProgress?' '+mergeProgress+' 条':''):queue.size?'正在核对并同步 '+queue.size+' 条':lastOk?'已同步':'已连接')
  +(lastError?' · ⚠️ '+lastError.slice(0,70):'')}
 function status(){if(!user)return;for(const id of ['cloud-sync-inline-status','cloud-sync-status']){const e=document.getElementById(id);if(e)e.textContent=statusText()}}
 function report(e){lastError=e?.message||String(e);console.warn('[safe-sync]',e);status()}
 async function connect(){
+ if(connecting)return connecting;
+ connecting=connectIdentity().finally(()=>{connecting=null});
+ return connecting
+}
+async function connectIdentity(){
  client=window.MilkCloudSync?.getClient();
  const next=client?await window.MilkCloudSync.currentUser():null;
  if(!next){user=null;return false}
@@ -178,18 +183,16 @@ async function restoreProfileMedia(media){
  ]);
  return {partnerAvatar,myAvatar,partnerAvatarFrame,myAvatarFrame,stickerLibrary:stickers.filter(Boolean),myStickerLibrary:myStickers.filter(Boolean)}
 }
-async function sendOne(key,m){
- if(known.has(key)){queue.delete(key);return}
+async function prepareRow(key,m){
  if(m.image!=null&&typeof m.image!=='string')throw new Error('这条消息含尚不支持的附件，本机原件保留，未标记已同步');
  const path=await mediaFor(m,key),copy={...m,image:null};
  if(path)copy.mediaPath=path;else if(typeof m.image==='string')copy.image=m.image;
  const json=JSON.stringify(copy);
  if(json.length>1000000)throw new Error('一条消息过大，未上传但仍保留本机原件');
- check(await client.from(TABLE).upsert({user_id:user.id,message_key:key,message:JSON.parse(json),media_path:path},
- {onConflict:'user_id,message_key',ignoreDuplicates:true}));
- known.add(key);queue.delete(key)
+ return {user_id:user.id,message_key:key,message:JSON.parse(json),media_path:path}
 }
-async function saveKnown(){try{await localforage.setItem('milkSafeAck:'+user.id,[...known].slice(-50000))}catch(e){report(e)}}
+// 确认标记必须覆盖全部历史；截断会把已上传的旧消息反复加入队列。
+async function saveKnown(){try{await localforage.setItem('milkSafeAck:'+user.id,[...known])}catch(e){report(e)}}
 async function flush(force=false){
  if(busy)return busy;
  busy=(async()=>{
@@ -197,13 +200,53 @@ async function flush(force=false){
   if(!await connect())throw new Error('请先登录 Supabase');
   if(!force&&!auto())return {pending:queue.size};
   if(hasMessages())messages.forEach(enqueue);
-  let sent=0,attempted=0;
-  for(const [k,m] of queue){
-   if(attempted++>=(force?400:50))break;
-   try{await sendOne(k,m);sent++;lastError='';markOk()}
-   catch(e){report(e);if(!/图片|过大|不支持|附件/.test(lastError))break}
+  lastError='';
+  let sent=0,confirmed=0,attempted=0,failed=false;
+  const limit=force?2000:400, seen=new Set();
+  while(attempted<limit){
+   const entries=[];
+   for(const [key,m] of queue){
+    if(known.has(key)){queue.delete(key);continue}
+    if(seen.has(key))continue;
+    entries.push([key,m]);seen.add(key);
+    if(entries.length>=Math.min(100,limit-attempted))break
+   }
+   if(!entries.length)break;
+   attempted+=entries.length;
+   try{
+    // 老设备确认缓存丢失/被截断时，只查询编号，避免重新上传历史图片。
+    const existing=check(await client.from(TABLE).select('message_key').eq('user_id',user.id)
+     .in('message_key',entries.map(([key])=>key)));
+    for(const row of existing||[]){known.add(row.message_key);queue.delete(row.message_key);confirmed++}
+    let rows=[],bytes=0;
+    const sendBatch=async()=>{
+     if(!rows.length)return;
+     check(await client.from(TABLE).upsert(rows,{onConflict:'user_id,message_key',ignoreDuplicates:true}));
+     for(const row of rows){known.add(row.message_key);queue.delete(row.message_key);sent++}
+     rows=[];bytes=0;
+     await saveKnown();markOk()
+    };
+    for(const [key,m] of entries){
+     if(known.has(key))continue;
+     try{
+      const row=await prepareRow(key,m),size=JSON.stringify(row).length;
+      if(rows.length&&bytes+size>500000)await sendBatch();
+      rows.push(row);bytes+=size
+     }catch(e){
+      if(!/图片|过大|不支持|附件/.test(e?.message||''))throw e;
+      report(e);failed=true
+     }
+    }
+    await sendBatch();
+    if(!failed)lastError='';
+    await saveKnown();markOk();status();
+    await sleep(0)
+   }catch(e){report(e);failed=true;break}
   }
-  if(sent)await saveKnown();status();return {sent,pending:queue.size,error:lastError}
+  // 积压自动接续，失败仍按常规间隔重试，避免制造密集的失败请求。
+  clearTimeout(drainTimer);
+  if(queue.size&&!failed&&auto()&&!document.hidden)drainTimer=setTimeout(()=>flush().catch(report),1000);
+  status();return {sent,confirmed,pending:queue.size,error:lastError}
  })().finally(()=>{busy=null});
  return busy
 }
@@ -224,6 +267,7 @@ async function absorbRows(rows,ids){
  const urls=await signedUrlsFor(rows,ids);let added=0;
  for(const row of rows||[]){
   known.add(row.message_key);
+  queue.delete(row.message_key);
   const existing=ids.get(row.message_key)||liveByKey(row.message_key);
   if(existing){
    ids.set(row.message_key,existing);
@@ -322,6 +366,16 @@ async function mergeRemote(options={}){
  return merging
 }
 const mergeOlder=()=>mergeRemote({mode:'older'});
+async function loadLastOwnMessage(){
+ if(!await connect())throw new Error('请先登录 Supabase');
+ const rows=await retryRead(()=>client.from(TABLE).select('message_key,message,media_path,created_at')
+  .eq('user_id',user.id).eq('message->>sender','user')
+  .order('message->>timestamp',{ascending:false}).order('created_at',{ascending:false}).limit(1));
+ if(!rows?.length)return null;
+ const ids=new Map(messages.map(m=>[keyOf(m),m]));
+ const added=await absorbRows(rows,ids);await persistMerge(added);
+ return ids.get(rows[0].message_key)||null
+}
 function profilePayload(){
  if(typeof customReplies==='undefined')return null;
  const frameMeta=frame=>frame&&typeof frame==='object'?{size:frame.size,offsetX:frame.offsetX,offsetY:frame.offsetY}:null;
@@ -490,5 +544,5 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auto())start().catch(report)});
  setInterval(()=>{if(!document.hidden&&auto()){flush().catch(report);syncProfile().catch(report)}},20000)
 });
-window.MilkSafeSync={start,recordMessage,flush,mergeRemote,mergeOlder,hasOlder:()=>olderAvailable,statusText,syncProfile,restoreProfile:restoreProfileIfNeeded};
+window.MilkSafeSync={start,recordMessage,flush,mergeRemote,mergeOlder,loadLastOwnMessage,hasOlder:()=>olderAvailable,statusText,syncProfile,restoreProfile:restoreProfileIfNeeded};
 })();

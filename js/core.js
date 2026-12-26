@@ -968,14 +968,8 @@ function manageAutoSendTimer() {
                     if (typeof showNotification === 'function') showNotification('消息可能已被删除', 'info');
                     return;
                 }
-                const needed = messages.length - msgIndex;
-                if (needed > displayedMessageCount) {
-                    displayedMessageCount = needed;
-                    renderMessages(false);
-                    setTimeout(tryScroll, 150);
-                } else {
-                    if (typeof showNotification === 'function') showNotification('消息可能已被删除', 'info');
-                }
+                renderMessages(false, id);
+                setTimeout(tryScroll, 150);
             }
         };
 
@@ -1251,16 +1245,21 @@ function _updateReadReceiptsDOM() {
     });
 }
 
-function renderMessages(preserveScroll = false) {
+let focusedChatMessageId = null;
+function renderMessages(preserveScroll = false, aroundMessageId = null) {
     const container = DOMElements.chatContainer;
     const totalMessages = messages.length;
-    const startIndex = Math.max(0, totalMessages - displayedMessageCount);
-    const msgsToRender = messages.slice(startIndex);
+    const focusIndex = aroundMessageId == null ? -1 : messages.findIndex(m => String(m.id) === String(aroundMessageId));
+    focusedChatMessageId = focusIndex >= 0 ? aroundMessageId : null;
+    // 很久没发言时也只渲染目标附近的记录，避免一次生成几万条消息的 DOM。
+    const startIndex = focusIndex >= 0 ? Math.max(0, focusIndex - 49) : Math.max(0, totalMessages - displayedMessageCount);
+    const endIndex = focusIndex >= 0 ? Math.min(totalMessages, focusIndex + 51) : totalMessages;
+    const msgsToRender = messages.slice(startIndex, endIndex);
 
     const historyLoader = document.getElementById('history-loader');
     if (historyLoader) {
         const hasCloudHistory = !!window.MilkSafeSync?.hasOlder?.();
-        historyLoader.style.display = (startIndex > 0 || hasCloudHistory) ? 'flex' : 'none';
+        historyLoader.style.display = focusIndex < 0 && (startIndex > 0 || hasCloudHistory) ? 'flex' : 'none';
     }
 
     DOMElements.emptyState.style.display = totalMessages === 0 ? 'flex' : 'none';
@@ -1285,6 +1284,12 @@ function renderMessages(preserveScroll = false) {
     });
 
     container.appendChild(fragment);
+    if (focusIndex >= 0) {
+        const back = document.createElement('button');
+        back.type = 'button'; back.className = 'modal-btn'; back.textContent = '回到最新消息 ↓';
+        back.onclick = () => renderMessages();
+        container.appendChild(back);
+    }
 
     if (preserveScroll) {
         const newScrollHeight = container.scrollHeight;
@@ -1311,6 +1316,11 @@ const addMessage = (message) => {
     const prevMsg = messages.length > 0 ? messages[messages.length - 1] : null;
     messages.push(message);
     try { window.MilkSafeSync?.recordMessage(message); } catch (e) { console.warn('[safe-sync] 消息待重新尝试', e); }
+    if (focusedChatMessageId != null) {
+        if (message.sender === 'user') renderMessages();
+        throttledSaveData();
+        return true;
+    }
     
     if (wasEmpty) {
         DOMElements.emptyState.style.display = 'none';
@@ -2441,6 +2451,7 @@ document.addEventListener('DOMContentLoaded', function() {
         let cloudHistoryLoading = false;
         const observer = new IntersectionObserver(async (entries) => {
             if (!entries[0].isIntersecting) return;
+            if (focusedChatMessageId != null) return;
             if (messages.length > displayedMessageCount) {
                 loadMoreHistory();
                 return;
