@@ -22,11 +22,14 @@ function createContext(profileRows, overrides = {}) {
         limit(value) { this.max = value; return this; }
         gte(column, value) { this.filters.push(row => row[column] >= value); return this; }
         lte(column, value) { this.filters.push(row => row[column] <= value); return this; }
+        eq(column, value) { this.filters.push(row => row[column] === value); return this; }
+        in(column, values) { this.filters.push(row => values.includes(row[column])); return this; }
         insert(value) {
             if (this.table === 'milk_safe_profiles') profileRows.push({ ...value, created_at: '2026-10-07T03:00:00Z' });
             return Promise.resolve({ data: [], error: null });
         }
         upsert(value) {
+            if (Array.isArray(value)) { value.forEach(row => this.upsert(row)); return Promise.resolve({ data: null, error: null }); }
             if (this.table === 'milk_safe_messages' && !messageRows.some(row => row.message_key === value.message_key)) {
                 messageRows.push({ ...value, created_at: new Date().toISOString() });
             }

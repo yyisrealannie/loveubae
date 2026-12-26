@@ -22,7 +22,7 @@ test('messages continue until deadline, then stop; cancellation and failed sync 
   }
   let api=load();api.setSleepMinutes(30);await api.startSleepCountdown();
   assert.equal(api.isPaused(),false);
-  const deadline=now+30*60000;
+  const deadline=now+60*60000;
   assert.equal(api.stopAt(),deadline);
   assert.equal(Date.parse(writes.at(-1).active_until),deadline);
   assert.equal(writes.at(-1).reply_pool,undefined);
@@ -34,6 +34,12 @@ test('messages continue until deadline, then stop; cancellation and failed sync 
   now=nextDeadline+1;api=load();assert.equal(api.isPaused(),true);assert.equal(api.stopAt(),0);
   now+=3600000;assert.equal(api.isPaused(),true);
   await api.togglePause();assert.equal(api.isPaused(),false);
+  api.setSleepMinutes(720);await api.startSleepCountdown();
+  assert.equal(api.stopAt(),now+240*60000,'slider must clamp to 4 hours');
+  await api.cancelSleepCountdown();
+  api.setSleepMinutes(95);await api.startSleepCountdown();
+  assert.equal(api.stopAt(),now+90*60000,'slider uses 15 minute steps');
+  await api.cancelSleepCountdown();
   fail=true;await api.startSleepCountdown();assert.equal(store.get('partnerMessagesStopPending'),'1');
   const failedDeadline=api.stopAt();now+=60000;fail=false;await api.startSleepCountdown();
   assert.equal(api.stopAt(),failedDeadline);assert.equal(api.isPaused(),false);
